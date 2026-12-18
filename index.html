@@ -11,7 +11,7 @@
   <link rel="icon" href="icons/favicon.ico" sizes="any">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.MF_API_URL = "https://script.google.com/macros/s/AKfycbwdLMirInPu-iEuonQ9OSqvqfujJ3jgjUz23TS5sbzLF5M5ExgEpRvA_Gj8fPfVbHa9/exec"; window.MF_BUILD = "202611232119-02720827"; window.MF_OFFLINE = true;</script>
+  <script>window.MF_API_URL = "https://script.google.com/macros/s/AKfycbwdLMirInPu-iEuonQ9OSqvqfujJ3jgjUz23TS5sbzLF5M5ExgEpRvA_Gj8fPfVbHa9/exec"; window.MF_BUILD = "202612181057-9397b25e"; window.MF_OFFLINE = true;</script>
   <style>
   #mf-pwa-update { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translateX(-50%); z-index: 200;
     display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 999px;
@@ -9649,7 +9649,8 @@ window.MFC = window.Vue ? (function () {
       <!-- Блюдо, которого нет в плане: сначала строка, потом цифры по дням (в днях «в плане») -->
       <div v-if="point && data.days[6] >= store.today" class="wa-ap-addrow">
         <button type="button" class="btn btn--ghost wa-ap-add" @click="openAdd"><svg class="icon icon--sm"><use href="#i-plus"></use></svg>Добавить блюдо</button>
-        <small v-if="!inPlan.some(Boolean)" class="wa-hint">Цифры ставятся в днях «в плане» — сначала отправьте план недели</small>
+        <small v-if="partialDays.some(Boolean)" class="wa-hint">В дни «частично» нарезки уже в плане. Остальные блюда показаны по расчёту. «Отправить в план» добавит их, сохранив нарезки.</small>
+        <small v-else-if="!inPlan.some(Boolean)" class="wa-hint">Цифры ставятся в днях «в плане» — сначала отправьте план недели</small>
       </div>
 
       <div v-if="point && !prows.length" class="card">
@@ -9668,7 +9669,7 @@ window.MFC = window.Vue ? (function () {
               <tr>
                 <th>Блюдо</th>
                 <th v-for="(d, i) in data.days" :key="d" class="is-num" :class="{ 'wa-ap-th--plan': inPlan[i] }">
-                  {{ WD[i] }}<small class="wa-ap-th-date">{{ inPlan[i] ? 'в плане' : dm(d) }}</small>
+                  {{ WD[i] }}<small class="wa-ap-th-date">{{ inPlan[i] ? 'в плане' : partialDays[i] ? 'частично' : dm(d) }}</small>
                 </th>
                 <th class="is-num">Неделя</th>
               </tr>
@@ -9696,7 +9697,7 @@ window.MFC = window.Vue ? (function () {
                     <button v-if="r.added && !total(r)" type="button" class="wa-ap-unadd" :aria-label="'Убрать ' + r.name" @click="unadd(r)"><svg class="icon"><use href="#i-x"></use></svg></button>
                     <button v-else-if="canRemove" type="button" class="wa-ap-del" title="Убрать из плана и заблокировать" :aria-label="'Убрать из плана ' + r.name" @click.stop="askRemove(r)"><svg class="icon"><use href="#i-delete"></use></svg></button></td>
                   <td v-for="(c, i) in r.cells" :key="i" class="is-num wa-ap-cell"
-                      :class="[{ 'is-muted': !value(r, i), 'is-plan': inPlan[i], 'is-edit': canEdit(r, i), 'is-done': isDone(r, i), 'is-changed': inPlan[i] && value(r, i) !== c[0], 'is-gemma': c[6] != null }, dirCls(aiDir(r, i))]"
+                      :class="[{ 'is-muted': !value(r, i), 'is-plan': inPlan[i] || fixedHere(r, i), 'is-edit': canEdit(r, i), 'is-done': isDone(r, i), 'is-changed': inPlan[i] && !fixedHere(r, i) && value(r, i) !== c[0], 'is-gemma': c[6] != null && !fixedHere(r, i) }, dirCls(aiDir(r, i))]"
                       :title="whyFull(r, i)" @click="startEdit(r, i)">
                     <input v-if="isEditing(r, i)" class="wa-ap-input" inputmode="numeric" v-model="edit.value"
                            @keydown.enter.prevent="saveEdit" @keydown.esc="edit.key = ''" @blur="saveEdit" v-focus>
@@ -9718,7 +9719,7 @@ window.MFC = window.Vue ? (function () {
             </button>
           </div>
           <div class="card wa-ap-total">
-            <span class="wa-ap-total__label">Всего блюд<small>{{ MF.day(data.days[day]) }}{{ inPlan[day] ? ' · в плане' : aiOn ? ' · ИИ-план' : ' · расчёт' }}</small></span>
+            <span class="wa-ap-total__label">Всего блюд<small>{{ MF.day(data.days[day]) }}{{ inPlan[day] ? ' · в плане' : partialDays[day] ? ' · частично' : aiOn ? ' · ИИ-план' : ' · расчёт' }}</small></span>
             <b class="wa-ap-total__num">{{ dayTotal }}<small>шт</small></b>
             <span class="wa-ap-total__meta">{{ dayRows.length }} {{ plural(dayRows.length, ['позиция', 'позиции', 'позиций']) }}<template v-if="aiOn && !inPlan[day]"> · статистика {{ dayMaxTotal }}</template><template v-if="data.points.length > 1"> · все точки {{ netTotals.days[day] }} шт</template></span>
           </div>
@@ -9739,8 +9740,8 @@ window.MFC = window.Vue ? (function () {
                   <small class="wa-ap-why">{{ why(r, day) }}</small>
                   <button v-if="canRemove && !(r.added && !total(r))" type="button" class="wa-ap-del" :aria-label="'Убрать из плана ' + r.name" @click="askRemove(r)"><svg class="icon"><use href="#i-delete"></use></svg></button>
                 </div>
-                <button v-if="aiOn && r.ai" type="button" class="wa-link wa-ap-whybtn" @click="toggleWhy(r)">{{ isOpen(r) ? 'Скрыть' : 'Почему так?' }}</button>
-                <ul v-if="isOpen(r)" class="wa-ap-reasons"><li v-for="(t, n) in whyMore(r, day)" :key="n">{{ t }}</li></ul>
+                <button v-if="aiOn && r.ai && !fixedHere(r, day)" type="button" class="wa-link wa-ap-whybtn" @click="toggleWhy(r)">{{ isOpen(r) ? 'Скрыть' : 'Почему так?' }}</button>
+                <ul v-if="isOpen(r) && !fixedHere(r, day)" class="wa-ap-reasons"><li v-for="(t, n) in whyMore(r, day)" :key="n">{{ t }}</li></ul>
               </div>
             </section>
           </div>
@@ -9983,8 +9984,14 @@ window.MFC = window.Vue ? (function () {
         return idx;
       };
       const actual = computed(() => point.value ? actualOf(point.value.tt) : {});
-      const dayInPlan = (idx, i) => Object.values(idx).some(x => x.cells[i] != null);
+      // Отдельный план нарезок не означает, что отправлены остальные группы.
+      const fixed = (r, i) => !!(r && r.fixedCut && data.value.days[i] >= '2026-12-19' && data.value.days[i] <= '2026-12-31');
+      const fixedIn = (idx, r, i) => fixed(r, i) || fixed(idx[norm(r.name)], i);
+      const fixedHere = (r, i) => fixedIn(actual.value, r, i);
+      const dayInPlan = (idx, i) => Object.values(idx).some(x => x.cells[i] != null && !fixed(x, i));
+      const hasCuts = (idx, i) => Object.values(idx).some(x => x.cells[i] != null && fixed(x, i));
       const inPlan = computed(() => data.value ? data.value.days.map((d, i) => dayInPlan(actual.value, i)) : []);
+      const partialDays = computed(() => inPlan.value.map((full, i) => !full && hasCuts(actual.value, i)));
       const entryOf = r => actual.value[norm(r.name)] || null;
 
       // Строки точки: расчёт + блюда, которые есть только в плане + выбранные в «Добавить блюдо».
@@ -10013,7 +10020,7 @@ window.MFC = window.Vue ? (function () {
 
       // Цифра дня: в днях с планом — из листа, иначе — расчёт
       function valueIn(idx, planDays, r, i) {
-        if (!planDays[i]) return r.cells[i][0];
+        if (!planDays[i] && !fixedIn(idx, r, i)) return r.cells[i][0];
         const e = idx[norm(r.name)];
         return e && e.cells[i] != null ? e.cells[i] : 0;
       }
@@ -10038,7 +10045,7 @@ window.MFC = window.Vue ? (function () {
       const groupDay = (g, i) => g.rows.reduce((s, r) => s + value(r, i), 0);
       const groupWeek = g => g.rows.reduce((s, r) => s + total(r), 0);
       const isDone = (r, i) => { const e = entryOf(r); return !!(e && e.done[i]); };
-      const canEdit = (r, i) => !!(data.value && inPlan.value[i] && data.value.days[i] >= store.today && !isDone(r, i));
+      const canEdit = (r, i) => !!(data.value && (inPlan.value[i] || (partialDays.value[i] && fixedHere(r, i))) && data.value.days[i] >= store.today && !isDone(r, i));
 
       const byGroup = rows => {
         const groups = [];
@@ -10055,8 +10062,8 @@ window.MFC = window.Vue ? (function () {
       const chgOk = (r, i) => !chg.value || (chg.value === 'up' ? aiDir(r, i) > 0 : aiDir(r, i) < 0);
       const groups = computed(() => byGroup(prows.value.filter(r => r.cells.some((c, i) => chgOk(r, i)))));
       const dayRows = computed(() => prows.value.filter(r => chgOk(r, day.value) && (r.pinned ||
-        value(r, day.value) > 0 || (inPlan.value[day.value] && r.cells[day.value][0] > 0) || (aiOn.value && r.cells[day.value][6] > 0))));
-      const dayMaxTotal = computed(() => dayRows.value.reduce((s, r) => s + maxOf(r, day.value), 0));
+        value(r, day.value) > 0 || (!fixedHere(r, day.value) && ((inPlan.value[day.value] && r.cells[day.value][0] > 0) || (aiOn.value && r.cells[day.value][6] > 0))))));
+      const dayMaxTotal = computed(() => dayRows.value.reduce((s, r) => s + (fixedHere(r, day.value) ? value(r, day.value) : maxOf(r, day.value)), 0));
       const dayGroups = computed(() => byGroup(dayRows.value.slice().sort((a, b) => value(b, day.value) - value(a, day.value)))
         .map(g => Object.assign(g, { total: g.rows.reduce((s, r) => s + value(r, day.value), 0) })));
       const dayTotal = computed(() => dayRows.value.reduce((s, r) => s + value(r, day.value), 0));
@@ -10072,10 +10079,10 @@ window.MFC = window.Vue ? (function () {
       const ai = computed(() => aiOn.value ? data.value.ai : null);
       const maxOf = (r, i) => { const f = r.cells[i][5]; return f > 1e-9 ? Math.ceil(f - 1e-9) : 0; };
       // +1 — ИИ увеличил, −1 — уменьшил, 0 — так же
-      const aiDir = (r, i) => !aiOn.value || r.cells[i][6] == null ? 0 : Math.sign(r.cells[i][0] - r.cells[i][6]);
+      const aiDir = (r, i) => !aiOn.value || fixedHere(r, i) || r.cells[i][6] == null ? 0 : Math.sign(r.cells[i][0] - r.cells[i][6]);
       const dirCls = n => n > 0 ? 'is-up' : n < 0 ? 'is-down' : '';
       // «Большее из двух» рядом с ИИ-цифрой — в днях, которых ещё нет в листе
-      const wasMax = (r, i) => aiOn.value && !r.newDish && r.cells[i][6] != null && !inPlan.value[i] ? r.cells[i][6] : null;
+      const wasMax = (r, i) => aiOn.value && !fixedHere(r, i) && !r.newDish && r.cells[i][6] != null && !inPlan.value[i] ? r.cells[i][6] : null;
       const pct = x => Math.round((x || 0) * 100) + '%';
       const pctText = (a, b) => !a ? '' : (b >= a ? '+' : '−') + Math.round(Math.abs(b / a - 1) * 100) + '%';
       const TYPE = { weather: 'Погода', trend: 'Динамика', calendar: 'Календарь', event: 'Событие', closed: 'Закрыто',
@@ -10089,6 +10096,7 @@ window.MFC = window.Vue ? (function () {
 
       // Коротко под блюдом: «ИИ: год назад 9 × динамика 1,14 × условия 1,1 → 12 · статистика 10»
       function why(r, i) {
+        if (fixedHere(r, i)) return 'Нарезки · в плане ' + value(r, i) + (isDone(r, i) ? ' · отмечено на точке' : '');
         if (r.added) return canEdit(r, i) ? 'Добавлено вручную — нажмите на цифру и введите количество на этот день' : 'Добавлено вручную';
         if (r.extra) return 'Есть в плане, в расчёте нет: продаж не было или блюдо заблокировано';
         const c = r.cells[i];
@@ -10157,7 +10165,7 @@ window.MFC = window.Vue ? (function () {
           (x[1] > maxOf(r, i) ? ' · ИИ больше на ' + (x[1] - maxOf(r, i)) : x[1] < maxOf(r, i) ? ' · ИИ меньше на ' + (maxOf(r, i) - x[1]) : ' · так же'));
         return out;
       }
-      const whyFull = (r, i) => [why(r, i)].concat(whyMore(r, i)).join('\n');
+      const whyFull = (r, i) => fixedHere(r, i) ? why(r, i) : [why(r, i)].concat(whyMore(r, i)).join('\n');
       const openWhy = reactive({});
       const toggleWhy = r => { openWhy[r.name] = !openWhy[r.name]; };
       const isOpen = r => !!openWhy[r.name];
@@ -10219,7 +10227,7 @@ window.MFC = window.Vue ? (function () {
       // Ячейка уже в плане, Gemma предлагает другую цифру → её показываем стрелкой; null — показывать нечего
       function gemmaTo(r, i) {
         const c = r.cells[i];
-        if (c[6] == null || !inPlan.value[i] || isDone(r, i) || data.value.days[i] < store.today) return null;
+        if (c[6] == null || fixedHere(r, i) || !inPlan.value[i] || isDone(r, i) || data.value.days[i] < store.today) return null;
         return value(r, i) !== c[0] ? c[0] : null;
       }
       // Сколько позиций отправленного плана (все точки) ещё без поправок Gemma
@@ -10233,7 +10241,7 @@ window.MFC = window.Vue ? (function () {
             if (date < store.today || !dayInPlan(idx, i)) return;
             for (const r of p.rows) {
               const c = r.cells[i];
-              if (c[6] == null) continue;
+              if (c[6] == null || fixedIn(idx, r, i)) continue;
               const e = idx[norm(r.name)];
               if (e && e.done[i]) continue;
               if ((e && e.cells[i] != null ? e.cells[i] : 0) !== c[0]) n++;
@@ -10306,7 +10314,7 @@ window.MFC = window.Vue ? (function () {
       const mondayMissing = computed(() => {
         const d = data.value;
         if (!d || d.days[0] < store.today) return false;
-        return d.points.some(p => !dayInPlan(actualOf(p.tt), 0) && p.rows.some(r => r.cells[0][0] > 0));
+        return d.points.some(p => coverageOf(p).monday);
       });
       const gmStale = computed(() => !!(gm.value && gm.value.rec && gm.value.rec.p && data.value.weeks && gm.value.rec.p !== data.value.weeks.p.start));
       // «41-я неделя, 05.10–11.10»; прошлогодняя — с годом: «42-я неделя 2025, 13.10–19.10.25»
@@ -10316,22 +10324,26 @@ window.MFC = window.Vue ? (function () {
       }
       // Открытые (не прошедшие) дни недели точки: с планом и без; есть ли что отправить на понедельник
       function coverageOf(p) {
-        const out = { planned: 0, missing: 0, monday: false };
+        const out = { planned: 0, missing: 0, monday: false, partial: 0 };
         const d = data.value;
         const idx = actualOf(p.tt);
         d.days.forEach((date, i) => {
           if (date < store.today) return;
           if (dayInPlan(idx, i)) out.planned++;
-          else if (p.rows.some(r => r.cells[i][0] > 0)) { out.missing++; if (i === 0) out.monday = true; }
+          else {
+            if (hasCuts(idx, i)) out.partial++;
+            if (p.rows.some(r => r.cells[i][0] > 0 && !fixedIn(idx, r, i))) { out.missing++; if (i === 0) out.monday = true; }
+          }
         });
         return out;
       }
       const coverage = computed(() => {
-        const out = { planned: 0, missing: 0 };
+        const out = { planned: 0, missing: 0, partial: 0 };
         for (const p of data.value ? data.value.points : []) {
           const c = coverageOf(p);
           out.planned += c.planned;
           out.missing += c.missing;
+          out.partial += c.partial;
         }
         return out;
       });
@@ -10365,6 +10377,7 @@ window.MFC = window.Vue ? (function () {
         if (!d) return '';
         if (d.days[6] < store.today) return 'Неделя прошла — план не изменить';
         const { planned, missing } = coverage.value;
+        if (coverage.value.partial) return missing ? 'Нарезки уже в плане. «Отправить в план» добавит недостающие группы.' : 'Нарезки уже в плане. Других блюд для отправки нет.';
         if (!planned && !missing) return 'Отправлять нечего: в расчёте пусто';
         if (!planned) return 'План на эту неделю ещё не отправлен';
         if (!missing) return 'План недели уже в листе «Блюда». Цифры можно поправить: нажмите на них';
@@ -10687,7 +10700,7 @@ window.MFC = window.Vue ? (function () {
 
       return {
         store, ap, data, point, status, loading, error, filling, fillInfo, pt, day, busy, showAll, shopToo,
-        ask, sending, sendInfo, edit, inPlan, prows,
+        ask, sending, sendInfo, edit, inPlan, partialDays, fixedHere, prows,
         pointTotals, netTotals, dayTotals, weekTotal, groupDay, groupWeek, scope, scopeOk, scopeNote, scopeAllNote, scopeText,
         groups, dayRows, dayGroups, dayTotal, blockedList, blockedShown, shopCount, weekLabel,
         scheduleText, missingDays, plannedDays, weekStateText, mondayMissing, gmStale, weekText, addDays,
